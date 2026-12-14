@@ -1,0 +1,204 @@
+"""Chargement et harmonisation des résultats des 4 étudiants (lecture seule).
+
+Schéma unifié (une ligne par représentation × classifieur) :
+student, representation, model, accuracy, precision, recall, f1, protocol, source, average,
+positive_class, labels, confusion, n_train, n_test, n_features, extra...
+
+source = "sauvegardé"  : lu tel quel dans un fichier produit par l'étudiant.
+source = "recalculé"   : recalculé par l'interface avec les mêmes classifieurs/paramètres (S1, S4).
+Rien n'est inventé : une valeur absente reste NaN / None et l'interface affiche « indisponible ».
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from config import CACHE_DIR, CLASSIFIERS, REPOS, REPRESENTATIONS
+from utils import recompute
+
+SAVED, RECOMPUTED = "sauvegardé", "recalculé"
+
+BASE_COLS = ["student", "representation", "model", "accuracy", "precision", "recall", "f1",
+             "protocol", "source", "average", "positive_class", "labels", "confusion",
+             "n_train", "n_test", "n_features", "cv_score", "train_time_s", "best_params"]
+
+
+def _confusion_from_predictions(y_true, y_pred, labels):
+    from sklearn.metrics import confusion_matrix
+    return confusion_matrix(y_true, y_pred, labels=labels).tolist()
+
+
+def _row(**kw):
+    r = {c: None for c in BASE_COLS}
+    r.update(kw)
+    return r
+
+
+# ------------------------------------------------------------------ S2 -----------------------
+def load_student2() -> tuple[list[dict], dict]:
+    repo = REPOS[2]
+    t = repo / "results" / "tables"
+    rows, extra, notes = [], {}, []
+    res_f, val_f, pred_f = (t / "student_2_tfidf_results.csv", t / "student_2_tfidf_results_val.csv",
+                            t / "student_2_tfidf_predictions.csv")
+    if not res_f.exists():
+        return [], {"missing": [str(res_f)]}
+    preds = pd.read_csv(pred_f, dtype={"id": str}) if pred_f.exists() else None
+    labels = sorted(preds["y_true"].unique()) if preds is not None else ["histoire", "philosophie"]
+    for protocol, f in (("Test", res_f), ("Validation", val_f)):
+        if not f.exists():
+            continue
+        df = pd.read_csv(f)
+        for _, r in df.iterrows():
+            conf = None
+            if protocol == "Test" and preds is not None and r["model"] in preds:
+                conf = _confusion_from_predictions(preds["y_true"], preds[r["model"]], labels)
+            rows.append(_row(student=2, representation="tfidf", model=r["model"], accuracy=r["accuracy"],
+                             precision=r["precision"], recall=r["recall"], f1=r["f1"], protocol=protocol,
+                             source=SAVED, average="binaire", positive_class=labels[1], labels=labels,
+                             confusion=conf, n_train=r.get("n_train"), n_test=r.get("n_test"),
+                             n_features=r.get("n_features"), cv_score=r.get("cv_score"),
+                             train_time_s=r.get("train_time_s"),
+                             best_params=r.get("best_params") if isinstance(r.get("best_params"), str) else None))
+    # OOV : taux de tokens du test absents du vocabulaire TF-IDF (calculé, pas stocké par l'étudiant)
+    extra["oov"] = _oov_student2()
+    return rows, extra
+
+
+def _oov_student2() -> dict | None:
+    vf = REPOS[2] / "data" / "processed" / "tfidf" / "vocabulary.json"
+    pf = REPOS[2] / "data" / "processed" / "student_2_preprocessed.jsonl"
+    if not (vf.exists() and pf.exists()):
+        return None
+    vocab = set(json.load(open(vf, encoding="utf-8")))
+    tok = oo = 0
+    docs = []
+    for line in open(pf, encoding="utf-8"):
+        d = json.loads(line)
+        if d.get("split") != "test":
+            continue
+        t = d["tokens"]
+        o = sum(1 for w in t if w not in vocab)
+        tok, oo = tok + len(t), oo + o
+        docs.append(o / max(1, len(t)))
+    return {"vocabulary_size": len(vocab), "oov_token_rate": oo / max(1, tok),
+            "oov_doc_mean": float(np.mean(docs)) if docs else None, "oov_tokens": oo, "test_tokens": tok,
+            "source": "calculé par l'interface (vocabulaire TF-IDF du train vs tokens du test)"}
+
+
+# ------------------------------------------------------------------ S3 -----------------------
+def load_student3() -> tuple[list[dict], dict]:
+    t = REPOS[3] / "results" / "tables"
+    res_f, pred_f, cv_f = (t / "student_3_word2vec_test_results.csv", t / "student_3_word2vec_test_predictions.csv",
+                           t / "student_3_word2vec_cv_summary.csv")
+    if not res_f.exists():
+        return [], {"missing": [str(res_f)]}
+    df = pd.read_csv(res_f)
+    preds = pd.read_csv(pred_f, dtype={"id": str}) if pred_f.exists() else None
+    labels = sorted(preds["y_true"].unique()) if preds is not None else ["critique_litteraire", "politique"]
+    pos = df["positive_class"].iloc[0] if "positive_class" in df else labels[1]
+    rows, extra = [], {}
+    for _, r in df.iterrows():
+        conf = (_confusion_from_predictions(preds["y_true"], preds[r["model"]], labels)
+                if preds is not None and r["model"] in preds else None)
+        rows.append(_row(student=3, representation="word2vec", model=r["model"], accuracy=r["accuracy"],
+                         precision=r["precision"], recall=r["recall"], f1=r["f1"], protocol="Test", source=SAVED,
+                         average="binaire", positive_class=pos, labels=labels, confusion=conf,
+                         n_train=r.get("n_train"), n_test=r.get("n_test"), n_features=r.get("n_features"),
+                         train_time_s=r.get("train_time_s")))
+    if "test_oov_rate_mean" in df:
+        extra["oov"] = {"vocabulary_size": int(df["vocabulary_size"].iloc[0]),
+                        "oov_token_rate": None, "oov_doc_mean": float(df["test_oov_rate_mean"].iloc[0]),
+                        "source": "fichier de l'étudiant (taux OOV moyen par livre)"}
+    if cv_f.exists():
+        cv = pd.read_csv(cv_f)
+        extra["cv"] = cv
+        for row in rows:
+            m = cv[cv["model"] == row["model"]]
+            if not m.empty:
+                row["cv_score"] = float(m["accuracy_mean"].iloc[0])
+    return rows, extra
+
+
+# ------------------------------------------------------------------ S1 / S4 (recalcul) -------
+def _cache_path(name: str) -> Path:
+    return CACHE_DIR / f"{name}.json"
+
+
+def _cached(name: str, fn, repo: Path, force: bool = False):
+    """Cache JSON dans interface/cache/. Invalidé si le dépôt change de chemin."""
+    p = _cache_path(name)
+    if p.exists() and not force:
+        try:
+            d = json.load(open(p, encoding="utf-8"))
+            if d.get("_repo") == str(repo):
+                return d
+        except Exception:
+            pass
+    d = fn(repo)
+    d["_repo"] = str(repo)
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    json.dump(d, open(p, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    return d
+
+
+def load_student1(force: bool = False) -> tuple[list[dict], dict]:
+    repo = REPOS[1]
+    if not (repo / "data" / "processed" / "books_preprocessed.jsonl").exists():
+        return [], {"missing": [str(repo / "data/processed/books_preprocessed.jsonl")]}
+    d = _cached("recalc_student1_wordcount", recompute.recompute_student1, repo, force)
+    rows = []
+    for name, m in d["models"].items():
+        rows.append(_row(student=1, representation="wordcount", model=name, accuracy=m["accuracy"],
+                         precision=m["precision"], recall=m["recall"], f1=m["f1"], protocol="Test",
+                         source=RECOMPUTED, average="binaire", positive_class=d["positive"], labels=d["labels"],
+                         confusion=m["confusion"], n_train=d["n_train"], n_test=d["n_test"],
+                         n_features=d["n_features"]))
+    extra = {"oov": {"vocabulary_size": d["vocabulary_size"], "oov_token_rate": d["oov_token_rate"],
+                     "oov_doc_mean": d["oov_doc_mean"], "oov_tokens": d["oov_tokens"],
+                     "test_tokens": d["test_tokens"],
+                     "source": "calculé par l'interface (vocabulaire du train vs tokens du test)"}}
+    return rows, extra
+
+
+def load_student4(force: bool = False) -> tuple[list[dict], dict]:
+    repo = REPOS[4]
+    if not (repo / "data" / "vectorized" / "y_train.npy").exists():
+        return [], {"missing": [str(repo / "data/vectorized/y_train.npy")]}
+    d = _cached("recalc_student4_fasttext_hybrid", recompute.recompute_student4, repo, force)
+    rows = []
+    for key, rep in d["representations"].items():
+        for name, m in rep["models"].items():
+            rows.append(_row(student=4, representation=key, model=name, accuracy=m["accuracy"],
+                             precision=m["precision"], recall=m["recall"], f1=m["f1"], protocol="Test",
+                             source=RECOMPUTED, average="pondérée", positive_class=None, labels=d["labels"],
+                             confusion=m["confusion"], n_train=d["n_train"], n_test=d["n_test"],
+                             n_features=rep["n_features"]))
+    return rows, {"oov": None}
+
+
+# ------------------------------------------------------------------ Agrégat -------------------
+def load_all(force: bool = False) -> tuple[pd.DataFrame, dict, list[str]]:
+    """Retourne (résultats, extras par étudiant, avertissements)."""
+    rows, extras, warnings = [], {}, []
+    for s, fn in ((1, load_student1), (2, load_student2), (3, load_student3), (4, load_student4)):
+        try:
+            r, e = fn(force) if s in (1, 4) else fn()
+        except Exception as exc:  # pas de plantage de l'interface : on signale
+            r, e = [], {}
+            warnings.append(f"Étudiant {s} : erreur de chargement ({type(exc).__name__}: {exc})")
+        if not r:
+            warnings.append(f"Étudiant {s} : aucun résultat trouvé"
+                            + (f" (fichier attendu : {e['missing'][0]})" if e.get("missing") else ""))
+        rows += r
+        extras[s] = e
+    df = pd.DataFrame(rows, columns=BASE_COLS)
+    if not df.empty:
+        for c in ("accuracy", "precision", "recall", "f1", "n_train", "n_test", "n_features", "cv_score", "train_time_s"):
+            df[c] = pd.to_numeric(df[c], errors="coerce")
+        df["rep_label"] = df["representation"].map(lambda k: REPRESENTATIONS[k]["label"])
+        df["model"] = pd.Categorical(df["model"], CLASSIFIERS, ordered=True)
+    return df, extras, warnings
