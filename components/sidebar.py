@@ -2,7 +2,6 @@ import streamlit as st
 
 from components.ui import md
 from config import PALETTE, REPOS, STUDENTS
-from utils import integration, results_loader
 
 NAV = [("app.py", "Accueil", "home"), ("pages/1_Corpus.py", "Corpus", "library_books"),
        ("pages/2_Methodes.py", "Méthodes", "functions"), ("pages/3_Resultats.py", "Résultats", "bar_chart"),
@@ -32,23 +31,3 @@ def render_sidebar():
             f'{"" if REPOS[s].exists() else " · dépôt introuvable"}</span></div>'
             for s, info in STUDENTS.items())
         md(rows)
-
-        df, _, warns = integration.get_results()
-        md('<div class="side-h">Données</div>')
-        if df.empty:
-            md('<div class="side-note">Aucun résultat chargé.</div>')
-        else:
-            n_saved = df[df["protocol"] == "Test"]["source"].eq("sauvegardé").groupby(df["student"]).any().sum()
-            n_calc = df[df["protocol"] == "Test"]["source"].eq("recalculé").groupby(df["student"]).any().sum()
-            md(f'<div class="side-note">{int(n_saved)} étudiant(s) avec résultats sauvegardés, '
-               f'{int(n_calc)} avec résultats recalculés par l\'interface.</div>')
-        if warns:
-            with st.expander(f"{len(warns)} avertissement(s)"):
-                for w in warns:
-                    st.write(w)
-        if st.button("Recalculer S1 et S4"):
-            with st.spinner("Recalcul en cours…"):
-                results_loader.load_student1(force=True)
-                results_loader.load_student4(force=True)
-                integration.get_results.clear()
-            st.rerun()

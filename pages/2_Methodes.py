@@ -34,12 +34,6 @@ for tab, key in zip(tabs, ["wordcount", "tfidf", "word2vec", "hybrid"]):
         with right:
             md('<div class="pn-title">Paramètres</div>')
             html_table(pd.DataFrame(list(m["params"].items()), columns=["Élément", "Valeur"]), muted=("Élément",))
-        a, b = st.columns(2, gap="large")
-        with a:
-            md('<div class="panel"><h4>Points forts</h4><ul>' + "".join(f"<li>{x}</li>" for x in m["strengths"]) + "</ul></div>")
-        with b:
-            md('<div class="panel"><h4>Limites</h4><ul>' + "".join(f"<li>{x}</li>" for x in m["limits"]) + "</ul></div>")
-
         section("Résultats sur le jeu de test")
         sub = test[test["representation"].isin(reps)] if not test.empty else test
         if sub.empty:
