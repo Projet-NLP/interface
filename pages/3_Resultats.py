@@ -8,7 +8,6 @@ from components.ui import (callout, chip, definition_list, md, page_header, sect
                            source_badge)
 from config import CLASSIFIERS, PALETTE, REPRESENTATIONS, STUDENTS
 from utils import integration
-from utils.content import COMPARABILITY_NOTE
 
 setup_page("Résultats")
 render_sidebar()
@@ -21,8 +20,7 @@ if df.empty:
     st.stop()
 
 test = df[df["protocol"] == "Test"].copy()
-callout(COMPARABILITY_NOTE)
-md("<p style='color:#9CA5BD;font-size:.9rem;margin:.8rem 0 1.2rem'>Une seule erreur sur 16 livres coûte 6,25 points d'accuracy : "
+md("<p style='color:#9CA5BD;font-size:.9rem;margin:.2rem 0 1.2rem'>Une seule erreur sur 16 livres coûte 6,25 points d'accuracy : "
    "les écarts de quelques points ne sont pas significatifs.</p>")
 
 f1, f2, f3 = st.columns([2, 2, 1], gap="medium")
@@ -83,7 +81,6 @@ with t_compare:
         show_chart(charts.grouped_bars(view, metric, "representation", "Entre représentations"), key="cmp1")
     with b:
         show_chart(charts.grouped_bars(view, metric, "model", "Entre classifieurs"), key="cmp2")
-    st.caption("Des couleurs de méthodes différentes correspondent à des corpus différents.")
 
 with t_best:
     best = integration.best_per_representation(view, metric)
@@ -105,6 +102,15 @@ with t_best:
 
 with t_table:
     tbl = results_table(view)
+    cols = ["Représentation", "Étudiant", "Classifieur", "Origine", "Accuracy", "Precision", "Recall", "F1", "Moyenne P/R/F1"]
+    tbl = tbl[cols].copy()
+    csv_bytes = tbl.to_csv(index=False).encode("utf-8-sig")
+    tbl["Origine"] = tbl["Origine"].map(source_badge)
     html_table(tbl, num={c: "{:.4f}".format for c in ("Accuracy", "Precision", "Recall", "F1")}, bars={"F1": (0, 1)},
-               muted=("Étudiant", "Moyenne P/R/F1", "Origine"), max_height=560)
-    st.download_button("Télécharger en CSV", tbl.to_csv(index=False).encode("utf-8-sig"), "resultats_test.csv", "text/csv")
+               muted=("Étudiant", "Moyenne P/R/F1"), max_height=560, raw=("Origine",))
+    md('<div class="legend">' + source_badge("sauvegardé") +
+       "<span><b>Origine : sauvegardé</b>. Valeurs lues telles quelles dans un fichier produit par l'étudiant (S2 et S3).</span>"
+       + source_badge("recalculé") +
+       "<span><b>Origine : recalculé</b>. Valeurs réévaluées par l'interface avec les mêmes classifieurs et paramètres que les "
+       "scripts de l'étudiant, car il n'avait pas sauvegardé ses métriques (S1 et S4).</span></div>")
+    st.download_button("Télécharger en CSV", csv_bytes, "resultats_test.csv", "text/csv")

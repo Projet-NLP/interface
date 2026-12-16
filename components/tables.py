@@ -40,10 +40,11 @@ def _cell(v, fmt):
 
 def html_table(df: pd.DataFrame, *, num: dict | None = None, bars: dict | None = None, links: tuple = (),
                dot_col: str | None = None, dot_colors: dict | None = None, muted: tuple = (),
-               max_height: int | None = None):
+               max_height: int | None = None, raw: tuple = ()):
     """num   : {colonne: format}      colonnes numériques alignées à droite
        bars  : {colonne: (min, max)}  barre discrète proportionnelle dans la cellule
        links : colonnes contenant une URL
+       raw   : colonnes dont la valeur est déjà du HTML sûr (pastilles)
        dot_col / dot_colors : pastille de couleur devant la valeur (identité d'une méthode)"""
     num, bars = num or {}, bars or {}
     head = "".join(f'<th class="{"num" if c in num else ""}">{html.escape(str(c))}</th>' for c in df.columns)
@@ -60,6 +61,8 @@ def html_table(df: pd.DataFrame, *, num: dict | None = None, bars: dict | None =
                     w = max(0.0, min(1.0, (float(v) - lo) / (hi - lo))) * 100
                     bar = f'<span class="bar" style="width:{w:.0f}%"></span>'
                 tds.append(f'<td class="num">{bar}<span class="v">{inner}</span></td>')
+            elif c in raw:
+                tds.append(f"<td>{v}</td>")
             elif c in links:
                 tds.append(f'<td><a href="{html.escape(str(v))}" target="_blank" rel="noopener">ouvrir</a></td>'
                            if isinstance(v, str) and v else "<td></td>")

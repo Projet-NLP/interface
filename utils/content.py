@@ -92,11 +92,25 @@ PREPROCESSING_STEPS = [
     "Nettoyage du texte arabe (normalisation des lettres, suppression des diacritiques et du tatwīl).",
     "Suppression des mots vides (stopwords arabes) et tokenisation.",
     "Séparation train / test par livre (34 / 16, 2/3 – 1/3, graine 42) avant toute vectorisation.",
+    "Le prétraitement des livres peut différer d'une personne à l'autre selon son thème.",
 ]
 
-COMPARABILITY_NOTE = (
-    "Chaque étudiant travaille sur **deux thèmes différents** (S1 policier/roman, S2 histoire/philosophie, "
-    "S3 politique/critique littéraire, S4 économie/science-fiction). Les scores des méthodes ne sont donc "
-    "**pas directement comparables** : une différence peut venir du corpus autant que de la représentation. "
-    "Une comparaison équitable demanderait le même corpus et le même découpage pour les quatre méthodes."
+CV_INTRO = (
+    "La validation croisée à k plis découpe le jeu d'entraînement en k parties. À chaque tour, k − 1 parties servent à "
+    "entraîner le modèle et la partie restante à le valider ; on répète k fois, puis on fait la moyenne des scores. "
+    "Avec seulement 34 livres d'entraînement, cette moyenne est plus stable qu'un unique découpage. Elle ne touche jamais "
+    "le jeu de test, qui reste réservé à l'évaluation finale."
 )
+
+CV_USAGE = [
+    ("S1 · Word Count", "5 plis, accuracy",
+     "evaluate_kfold.py évalue chaque classifieur par validation croisée à 5 plis sur le train (cross_val_score)."),
+    ("S2 · TF-IDF", "5 plis stratifiés par thème",
+     "Sert à choisir les hyperparamètres de chaque classifieur : le jeu de paramètres au meilleur score moyen est retenu, "
+     "sur le train seul."),
+    ("S3 · Word2Vec", "5 plis stratifiés",
+     "Word2Vec est ré-entraîné à chaque pli pour éviter toute fuite d'information ; les scores sont dans cv_summary."),
+    ("S4 · FastText / Hybride", "5 plis × 5 répétitions, F1 pondérée",
+     "GridSearchCV avec RepeatedStratifiedKFold pour régler les modèles de la version hybride, puis test final."),
+]
+

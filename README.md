@@ -79,8 +79,11 @@ latérale pour le refaire). Les différences de version de scikit-learn peuvent 
 scores (surtout la forêt aléatoire).
 
 Si un fichier manque, la valeur est affichée comme « indisponible » : **aucun résultat n'est inventé**.
-Les taux OOV de S1 et S2 sont calculés par l'interface (vocabulaire du train contre tokens du test) ; celui de S3 vient
-de son fichier ; celui de S4 n'est pas disponible (le dépôt ne contient ni vocabulaire ni tokens).
+Les taux OOV des quatre étudiants sont calculés avec la même définition (vocabulaire = tokens du train ; OOV = tokens du
+test absents de ce vocabulaire) à partir de leur fichier prétraité (`data/processed/…`). Ces fichiers ne sont pas sur GitHub :
+un étudiant qui les possède lance `python interface/tools/compute_oov.py` (par exemple S4) et commite le fichier créé dans
+`interface/oov_snapshots/` pour que les autres le voient. Sans fichier ni instantané, la valeur reste « indisponible »
+(S3 retombe sur le taux enregistré dans son CSV).
 
 ## Points d'attention scientifiques
 
@@ -103,6 +106,8 @@ interface/
 │   ├── recompute.py      # réévaluation S1 / S4 (sans toucher à leur code)
 │   ├── integration.py    # façade mise en cache pour les pages
 │   └── content.py        # textes descriptifs des méthodes
+├── tools/compute_oov.py  # instantanés OOV (à lancer par l'étudiant qui a les données)
+├── oov_snapshots/        # résultats de compute_oov.py (à commiter)
 ├── assets/style.css      # thème sombre, support de l'arabe (RTL)
 └── requirements.txt
 ```

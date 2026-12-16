@@ -17,6 +17,7 @@ import numpy as np
 import pandas as pd
 
 from config import CACHE_DIR, CLASSIFIERS, REPOS, REPRESENTATIONS
+from utils import oov as oov_mod
 from utils import recompute
 
 SAVED, RECOMPUTED = "sauvegardé", "recalculé"
@@ -63,30 +64,7 @@ def load_student2() -> tuple[list[dict], dict]:
                              n_features=r.get("n_features"), cv_score=r.get("cv_score"),
                              train_time_s=r.get("train_time_s"),
                              best_params=r.get("best_params") if isinstance(r.get("best_params"), str) else None))
-    # OOV : taux de tokens du test absents du vocabulaire TF-IDF (calculé, pas stocké par l'étudiant)
-    extra["oov"] = _oov_student2()
     return rows, extra
-
-
-def _oov_student2() -> dict | None:
-    vf = REPOS[2] / "data" / "processed" / "tfidf" / "vocabulary.json"
-    pf = REPOS[2] / "data" / "processed" / "student_2_preprocessed.jsonl"
-    if not (vf.exists() and pf.exists()):
-        return None
-    vocab = set(json.load(open(vf, encoding="utf-8")))
-    tok = oo = 0
-    docs = []
-    for line in open(pf, encoding="utf-8"):
-        d = json.loads(line)
-        if d.get("split") != "test":
-            continue
-        t = d["tokens"]
-        o = sum(1 for w in t if w not in vocab)
-        tok, oo = tok + len(t), oo + o
-        docs.append(o / max(1, len(t)))
-    return {"vocabulary_size": len(vocab), "oov_token_rate": oo / max(1, tok),
-            "oov_doc_mean": float(np.mean(docs)) if docs else None, "oov_tokens": oo, "test_tokens": tok,
-            "source": "calculé par l'interface (vocabulaire TF-IDF du train vs tokens du test)"}
 
 
 # ------------------------------------------------------------------ S3 -----------------------
@@ -193,6 +171,14 @@ def load_all(force: bool = False) -> tuple[pd.DataFrame, dict, list[str]]:
         if not r:
             warnings.append(f"Étudiant {s} : aucun résultat trouvé"
                             + (f" (fichier attendu : {e['missing'][0]})" if e.get("missing") else ""))
+        if s in (2, 3, 4):  # OOV unifié : fichier prétraité local, sinon instantané, sinon valeur sauvegardée (S3)
+            try:
+                o = oov_mod.load_oov(s)
+            except Exception as exc:
+                o = None
+                warnings.append(f"Étudiant {s} : calcul OOV impossible ({type(exc).__name__}: {exc})")
+            if o:
+                e["oov"] = o
         rows += r
         extras[s] = e
     df = pd.DataFrame(rows, columns=BASE_COLS)

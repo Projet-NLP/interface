@@ -7,7 +7,7 @@ from components.tables import html_table
 from components.ui import (callout, chip, ledger, md, page_header, section, setup_page, show_chart, source_badge)
 from config import CLASSIFIERS, PALETTE, REPRESENTATIONS, STUDENTS
 from utils import integration
-from utils.content import CLASSIFIER_INFO, COMPARABILITY_NOTE, METHODS
+from utils.content import CLASSIFIER_INFO, CV_INTRO, CV_USAGE, METHODS
 from utils.integration import fmt
 
 setup_page("Méthodes")
@@ -81,5 +81,15 @@ for tab, key in zip(tabs, ["wordcount", "tfidf", "word2vec", "hybrid"]):
 section("Les cinq classifieurs")
 html_table(pd.DataFrame({"Classifieur": CLASSIFIERS, "Implémentation scikit-learn": [CLASSIFIER_INFO[c] for c in CLASSIFIERS]}),
            muted=("Implémentation scikit-learn",))
-md("<div style='height:1rem'></div>")
-callout(COMPARABILITY_NOTE)
+
+section("Validation croisée", "Comment les classifieurs sont réglés et jugés avant le test final.")
+cv_l, cv_r = st.columns([1, 1.3], gap="large")
+with cv_l:
+    md(f"<p>{CV_INTRO}</p>")
+    rows = "".join('<div class="row"><span>Tour %d</span>%s</div>' % (i + 1, "".join(
+        '<span class="f%s"></span>' % (" val" if j == i else "") for j in range(5))) for i in range(5))
+    md(f'<div class="cv">{rows}</div><div class="cv-legend"><span><i style="background:#1D2743;border:1px solid #202A45"></i>entraînement</span>'
+       '<span><i style="background:#E2B04A"></i>validation</span></div>')
+with cv_r:
+    md('<div class="pn-title">Usage par étudiant</div>')
+    html_table(pd.DataFrame(CV_USAGE, columns=["Étudiant", "Configuration", "Rôle"]), muted=("Configuration",))

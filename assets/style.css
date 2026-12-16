@@ -163,3 +163,12 @@ input, textarea, [data-baseweb="select"] > div, [data-baseweb="input"] > div, [d
   .ledger > div { flex-basis: 45%; border-left: 0; padding-left: 0; }
   .mosaic .t { min-height: 2.4rem; font-size: .8rem; }
 }
+
+/* ---------- Validation croisée : schéma des plis ---------- */
+.cv { display: grid; gap: 6px; max-width: 30rem; margin: .4rem 0 .6rem; }
+.cv .row { display: grid; grid-template-columns: 4.6rem repeat(5, 1fr); gap: 4px; align-items: center; font-size: .78rem; color: var(--muted); }
+.cv .row span.f { height: 1.5rem; border-radius: 3px; background: var(--panel-2); border: 1px solid var(--line-soft); }
+.cv .row span.f.val { background: var(--c-tfidf); border-color: var(--c-tfidf); opacity: .9; }
+.cv-legend { display: flex; gap: 1.2rem; color: var(--muted); font-size: .8rem; }
+.cv-legend i { display: inline-block; width: .8rem; height: .8rem; border-radius: 2px; margin-right: .4rem; vertical-align: -1px; }
+.legend { display: grid; grid-template-columns: auto 1fr; gap: .45rem 1rem; align-items: baseline; color: var(--muted); font-size: .88rem; margin-top: .9rem; }

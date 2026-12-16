@@ -7,7 +7,7 @@ from components.tables import html_table, wilson_interval
 from components.ui import callout, md, page_header, section, setup_page, show_chart
 from config import PALETTE, REPRESENTATIONS, STUDENTS
 from utils import integration
-from utils.content import COMPARABILITY_NOTE, METHODS
+from utils.content import METHODS
 
 setup_page("Comparaison")
 render_sidebar()
@@ -19,7 +19,6 @@ if df.empty:
     callout("Aucun résultat disponible.")
     st.stop()
 test = df[df["protocol"] == "Test"].copy()
-callout(COMPARABILITY_NOTE)
 md("<div style='height:.6rem'></div>")
 
 t1, t2, t3, t4 = st.tabs(["Performance globale", "Forces et limites", "Problème OOV", "Conclusions"])
@@ -64,7 +63,6 @@ with t1:
         pv = pv.reset_index().rename(columns={"model": "Classifieur"})
         pv["Classifieur"] = pv["Classifieur"].astype(str)
         html_table(pv, num={c: "{:+.1f}".format for c in pv.columns if c != "Classifieur"})
-        st.caption("Corpus différents : à lire comme une description, pas comme l'effet de la méthode.")
 
 # ------------------------------------------------------------------ forces et limites
 with t2:
@@ -86,19 +84,15 @@ with t3:
        "beaucoup de formes du test n'ont jamais été vues. Word Count, TF-IDF et Word2Vec ignorent ces mots. FastText les "
        "décompose en n-grammes de caractères et peut leur donner un vecteur.</p>")
     oov_rows = []
-    for s in (1, 2, 3):
-        o = (extras.get(s) or {}).get("oov")
-        if not o:
-            continue
-        rep = {1: "wordcount", 2: "tfidf", 3: "word2vec"}[s]
-        oov_rows.append({"Représentation": REPRESENTATIONS[rep]["label"], "_k": rep, "Étudiant": f"S{s}",
-                         "Vocabulaire du train": o.get("vocabulary_size"),
-                         "Tokens du test hors vocabulaire (%)": None if o.get("oov_token_rate") is None else o["oov_token_rate"] * 100,
-                         "OOV moyen par livre (%)": None if o.get("oov_doc_mean") is None else o["oov_doc_mean"] * 100,
-                         "Origine": o["source"]})
-    oov_rows.append({"Représentation": "FastText / Hybride", "_k": "hybrid", "Étudiant": "S4", "Vocabulaire du train": None,
-                     "Tokens du test hors vocabulaire (%)": None, "OOV moyen par livre (%)": None,
-                     "Origine": "indisponible : le dépôt ne contient ni vocabulaire ni tokens"})
+    REP = {1: "wordcount", 2: "tfidf", 3: "word2vec", 4: "hybrid"}
+    NAME = {1: "Word Count", 2: "TF-IDF", 3: "Word2Vec", 4: "FastText / Hybride"}
+    for s_ in (1, 2, 3, 4):
+        o = (extras.get(s_) or {}).get("oov")
+        oov_rows.append({"Représentation": NAME[s_], "_k": REP[s_], "Étudiant": f"S{s_}",
+                         "Vocabulaire du train": o.get("vocabulary_size") if o else None,
+                         "Tokens du test hors vocabulaire (%)": (o["oov_token_rate"] * 100) if o and o.get("oov_token_rate") is not None else None,
+                         "OOV moyen par livre (%)": (o["oov_doc_mean"] * 100) if o and o.get("oov_doc_mean") is not None else None,
+                         "Origine": o["source"] if o else "indisponible : fichier prétraité absent en local et aucun instantané (voir tools/compute_oov.py)"})
     odf = pd.DataFrame(oov_rows)
     ocol = {r["Représentation"]: PALETTE[r["_k"]] for r in oov_rows}
     f2 = lambda v: f"{v:.2f}"
@@ -106,23 +100,40 @@ with t3:
                                            "Tokens du test hors vocabulaire (%)": f2, "OOV moyen par livre (%)": f2},
                dot_col="Représentation", dot_colors=ocol, muted=("Étudiant", "Origine"))
     chart_rows = [{"label": f"{r['Représentation']} ({r['Étudiant']})", "color": PALETTE[r["_k"]],
-                   "value": (r["OOV moyen par livre (%)"] if r["OOV moyen par livre (%)"] is not None
-                             else r["Tokens du test hors vocabulaire (%)"]) / 100}
-                  for r in oov_rows if r["Étudiant"] != "S4"]
+                   "value": r["OOV moyen par livre (%)"] / 100}
+                  for r in oov_rows if r["OOV moyen par livre (%)"] is not None]
     md("<div style='height:1rem'></div>")
-    show_chart(charts.oov_bars(chart_rows, "Taux OOV moyen par livre, jeu de test"), key="oov")
-    callout("<b>Définitions.</b> « OOV moyen par livre » : moyenne, sur les livres du test, de la part de tokens absents du "
-            "vocabulaire du train (définition de S3). « Tokens du test hors vocabulaire » : part globale. Les valeurs de S1 et S2 "
-            "sont calculées par l'interface avec la même règle, ce ne sont pas des chiffres des étudiants. Corpus et prétraitement "
-            "diffèrent : les taux ne se comparent qu'à titre indicatif.", "info")
+    if chart_rows:
+        show_chart(charts.oov_bars(chart_rows, "Taux OOV moyen par livre, jeu de test"), key="oov")
+    missing = [r["Étudiant"] for r in oov_rows if r["OOV moyen par livre (%)"] is None]
+    if missing:
+        callout("Taux OOV indisponible pour " + ", ".join(missing) + " : leur fichier prétraité (<b>data/processed/…</b>) n'est pas "
+                "versionné sur GitHub. Pour le renseigner, l'étudiant concerné lance "
+                "<b>python interface/tools/compute_oov.py</b> sur son poste, puis commite le fichier créé dans "
+                "<b>interface/oov_snapshots/</b>.", "info")
+    callout("<b>Définitions.</b> Le vocabulaire est l'ensemble des tokens du train. « OOV moyen par livre » : moyenne, sur les "
+            "livres du test, de la part de tokens absents de ce vocabulaire (définition de S3). « Tokens du test hors vocabulaire » : "
+            "part globale sur l'ensemble du test. Ces valeurs sont calculées par l'interface à partir des fichiers prétraités des "
+            "étudiants (sauf S3 en l'absence de ce fichier : valeur de son CSV). Le prétraitement peut différer d'un étudiant à "
+            "l'autre : les taux ne se comparent qu'à titre indicatif.", "info")
     section("Ce que montrent les résultats de S4, et ce qu'ils ne montrent pas")
     s4 = test[test["student"] == 4]
     if not s4.empty:
         show_chart(charts.grouped_bars(s4, "accuracy", "representation", "S4 : FastText seul et hybride"), key="s4")
-    callout("Sur son corpus (économie / science-fiction, 16 livres de test), S4 obtient 100 % avec la plupart des classifieurs. "
-            "Cela ne démontre pas que les sous-mots réduisent l'effet OOV : il n'y a pas d'expérience sans sous-mots sur le même "
-            "corpus, le taux OOV de S4 n'est pas mesuré, et ce corpus est peut-être simplement plus facile à séparer. "
-            "Preuve attendue : comparer Word2Vec et FastText sur le même corpus et le même découpage, et mesurer l'OOV.")
+    if not s4.empty:
+        n_ft = int((s4[s4["representation"] == "fasttext"]["accuracy"] >= 0.9999).sum())
+        n_hy = int((s4[s4["representation"] == "hybrid"]["accuracy"] >= 0.9999).sum())
+        weak = s4[s4["accuracy"] < 0.9999]
+        weak_txt = ", ".join(f"{r['model']} avec {REPRESENTATIONS[r['representation']]['label'].split(' (')[0]} ({r['accuracy'] * 100:.1f} %)"
+                             for _, r in weak.iterrows()) or "aucun"
+        callout(f"<b>Ce que les résultats montrent.</b> Sur 16 livres de test, FastText seul obtient 100 % d'accuracy avec {n_ft} classifieur(s) "
+                f"sur 5 et l'hybride avec {n_hy} sur 5 (moins de 100 % : {weak_txt}).", "info")
+    callout("<b>Ce qu'ils ne montrent pas.</b> Le dépôt de S4 (fastText.MD) affirme que FastText résout le problème OOV grâce aux "
+            "n-grammes de caractères : c'est un argument de conception. Aucun résultat ne le mesure : S4 n'a évalué que FastText et "
+            "l'hybride (TF-IDF + FastText), jamais une représentation sans sous-mots sur ses livres, et il ne sauvegarde pas de taux OOV. "
+            "Un score de 100 % sur 16 livres ne permet donc pas d'attribuer le résultat aux sous-mots. "
+            "Pour le vérifier : évaluer Word2Vec ou TF-IDF seul sur les mêmes livres et le même découpage, et mesurer le taux OOV "
+            "(onglet ci-dessus).")
 
 # ------------------------------------------------------------------ conclusions
 with t4:
@@ -146,11 +157,11 @@ with t4:
            "dans leurs fichiers.</li></ul></div>")
     with b:
         md('<div class="panel"><h4>Ce qui n\'est pas établi</h4><ul>'
-           "<li>Aucune méthode ne peut être déclarée meilleure : les quatre corpus sont différents.</li>"
-           "<li>L'apport de FastText contre l'OOV n'est pas mesuré.</li>"
+           "<li>Ces chiffres ne suffisent pas à classer les méthodes : chaque étudiant a évalué ses propres livres.</li>"
+           "<li>L'apport de FastText contre l'OOV n'est pas mesuré (voir l'onglet Problème OOV).</li>"
            "<li>Avec 16 livres de test, les intervalles de confiance se chevauchent largement.</li></ul></div>")
     md("<div style='height:1rem'></div>")
-    callout("<b>Pour conclure proprement</b> : réévaluer les quatre représentations sur un corpus commun avec le même découpage, "
+    callout("<b>Pour conclure proprement</b> : réévaluer les quatre représentations sur un jeu de livres commun avec le même découpage, "
             "puis les comparer, par exemple avec une validation croisée répétée et un test de significativité.", "info")
     for w in warns:
         st.warning(w)

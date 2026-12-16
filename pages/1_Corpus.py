@@ -114,7 +114,5 @@ with tab_stats:
         st.info("Pas de comptage de mots pour cette sélection (texte absent des dépôts concernés).")
 
 with tab_prep:
-    section("Chaîne de prétraitement", "Commune aux quatre étudiants, d'après leurs scripts.")
+    section("Chaîne de prétraitement")
     md("<ol style='color:#ECE8DD;line-height:1.8;max-width:70ch'>" + "".join(f"<li>{s}</li>" for s in PREPROCESSING_STEPS) + "</ol>")
-    callout("La liste de mots vides et les détails de nettoyage sont dans <b>src/preprocessing</b> de chaque dépôt et peuvent "
-            "différer légèrement d'un étudiant à l'autre.", "info")
