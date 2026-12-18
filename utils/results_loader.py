@@ -69,35 +69,67 @@ def load_student2() -> tuple[list[dict], dict]:
 
 # ------------------------------------------------------------------ S3 -----------------------
 def load_student3() -> tuple[list[dict], dict]:
+    """S3 a entraîné Word2Vec en Skip-gram (fichiers student_3_word2vec_*) et en CBOW (student_3_word2vec_cbow_*)."""
     t = REPOS[3] / "results" / "tables"
-    res_f, pred_f, cv_f = (t / "student_3_word2vec_test_results.csv", t / "student_3_word2vec_test_predictions.csv",
-                           t / "student_3_word2vec_cv_summary.csv")
-    if not res_f.exists():
-        return [], {"missing": [str(res_f)]}
-    df = pd.read_csv(res_f)
-    preds = pd.read_csv(pred_f, dtype={"id": str}) if pred_f.exists() else None
-    labels = sorted(preds["y_true"].unique()) if preds is not None else ["critique_litteraire", "politique"]
-    pos = df["positive_class"].iloc[0] if "positive_class" in df else labels[1]
-    rows, extra = [], {}
-    for _, r in df.iterrows():
-        conf = (_confusion_from_predictions(preds["y_true"], preds[r["model"]], labels)
-                if preds is not None and r["model"] in preds else None)
-        rows.append(_row(student=3, representation="word2vec", model=r["model"], accuracy=r["accuracy"],
-                         precision=r["precision"], recall=r["recall"], f1=r["f1"], protocol="Test", source=SAVED,
-                         average="binaire", positive_class=pos, labels=labels, confusion=conf,
-                         n_train=r.get("n_train"), n_test=r.get("n_test"), n_features=r.get("n_features"),
-                         train_time_s=r.get("train_time_s")))
-    if "test_oov_rate_mean" in df:
-        extra["oov"] = {"vocabulary_size": int(df["vocabulary_size"].iloc[0]),
-                        "oov_token_rate": None, "oov_doc_mean": float(df["test_oov_rate_mean"].iloc[0]),
-                        "source": "fichier de l'étudiant (taux OOV moyen par livre)"}
-    if cv_f.exists():
-        cv = pd.read_csv(cv_f)
-        extra["cv"] = cv
-        for row in rows:
-            m = cv[cv["model"] == row["model"]]
-            if not m.empty:
-                row["cv_score"] = float(m["accuracy_mean"].iloc[0])
+    archs = (("word2vec", "student_3_word2vec"), ("word2vec_cbow", "student_3_word2vec_cbow"))
+    rows, extra = [], {"cv_by_rep": {}}
+    missing = []
+    for rep, stem in archs:
+        res_f, pred_f, cv_f = t / f"{stem}_test_results.csv", t / f"{stem}_test_predictions.csv", t / f"{stem}_cv_summary.csv"
+        if not res_f.exists():
+            missing.append(str(res_f))
+            continue
+        df = pd.read_csv(res_f)
+        preds = pd.read_csv(pred_f, dtype={"id": str}) if pred_f.exists() else None
+        labels = sorted(preds["y_true"].unique()) if preds is not None else ["critique_litteraire", "politique"]
+        pos = df["positive_class"].iloc[0] if "positive_class" in df else labels[1]
+        cv = pd.read_csv(cv_f) if cv_f.exists() else None
+        for _, r in df.iterrows():
+            conf = (_confusion_from_predictions(preds["y_true"], preds[r["model"]], labels)
+                    if preds is not None and r["model"] in preds else None)
+            cv_score = None
+            if cv is not None:
+                m = cv[cv["model"] == r["model"]]
+                if not m.empty:
+                    cv_score = float(m["accuracy_mean"].iloc[0])
+            rows.append(_row(student=3, representation=rep, model=r["model"], accuracy=r["accuracy"],
+                             precision=r["precision"], recall=r["recall"], f1=r["f1"], protocol="Test", source=SAVED,
+                             average="binaire", positive_class=pos, labels=labels, confusion=conf,
+                             n_train=r.get("n_train"), n_test=r.get("n_test"), n_features=r.get("n_features"),
+                             train_time_s=r.get("train_time_s"), cv_score=cv_score))
+        if cv is not None:
+            extra["cv_by_rep"][rep] = cv
+        if "oov" not in extra and "test_oov_rate_mean" in df:   # le vocabulaire et le test sont les mêmes pour les 2 architectures
+            extra["oov"] = {"vocabulary_size": int(df["vocabulary_size"].iloc[0]), "oov_token_rate": None,
+                            "oov_doc_mean": float(df["test_oov_rate_mean"].iloc[0]),
+                            "source": "fichier de l'étudiant (taux OOV moyen par livre)"}
+        cfg = REPOS[3] / "data" / "processed" / ("word2vec" if rep == "word2vec" else "word2vec_cbow") / "config_and_oov.json"
+        if cfg.exists() and extra.get("oov_cfg") is None:
+            try:
+                c = json.load(open(cfg, encoding="utf-8"))
+                extra["oov_cfg"] = {"vocabulary_size": int(c["vocabulary_size"]),
+                                    "oov_token_rate": c["test_oov_tokens"] / c["test_total_tokens"],
+                                    "oov_doc_mean": float(c["test_oov_rate_mean"]), "oov_tokens": int(c["test_oov_tokens"]),
+                                    "test_tokens": int(c["test_total_tokens"]),
+                                    "source": "fichier de l'étudiant (config_and_oov.json)"}
+            except Exception:
+                pass
+    if extra.get("oov_cfg"):
+        extra["oov"] = extra.pop("oov_cfg")
+    if not rows:
+        return [], {"missing": missing}
+    cmp_f = t / "student_3_word2vec_skipgram_vs_cbow.csv"
+    if cmp_f.exists():
+        try:
+            c = pd.read_csv(cmp_f, index_col=0)
+            c = c[~c.index.astype(str).str.startswith("Moyenne")]
+            tab = pd.DataFrame({
+                "Classifieur": c.index,
+                "Test acc. Skip-gram": c["test_acc_Skip-gram"].values, "Test acc. CBOW": c["test_acc_CBOW"].values,
+                "CV acc. Skip-gram": c["cv_acc_Skip-gram"].values, "CV acc. CBOW": c["cv_acc_CBOW"].values})
+            extra["arch_compare"] = tab
+        except Exception:
+            pass
     return rows, extra
 
 
@@ -210,7 +242,7 @@ def load_all(force: bool = False) -> tuple[pd.DataFrame, dict, list[str]]:
             except Exception as exc:
                 o = None
                 warnings.append(f"Étudiant {s} : calcul OOV impossible ({type(exc).__name__}: {exc})")
-            if o:
+            if o and not e.get("oov"):
                 e["oov"] = o
         rows += r
         extras[s] = e

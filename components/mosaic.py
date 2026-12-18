@@ -8,7 +8,7 @@ import pandas as pd
 from components.ui import md
 from config import CLASSIFIERS, PALETTE, REPRESENTATIONS
 
-SHORT = {"wordcount": "Word Count", "tfidf": "TF-IDF", "word2vec": "Word2Vec", "fasttext": "FastText", "hybrid": "Hybride"}
+SHORT = {"wordcount": "Word Count", "tfidf": "TF-IDF", "word2vec": "W2V Skip-gram", "word2vec_cbow": "W2V CBOW", "fasttext": "FastText", "hybrid": "Hybride"}
 
 
 def _rgba(hex_color: str, a: float) -> str:

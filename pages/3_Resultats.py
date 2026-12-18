@@ -43,8 +43,8 @@ t_overview, t_detail, t_compare, t_best, t_table = st.tabs(
 with t_overview:
     show_chart(charts.heatmap(view, metric, "Représentation × classifieur"), key="ov_heat")
     md("<div>" + "".join(source_badge(s) for s in view["source"].unique()) + "</div>"
-       "<p style='color:#6F7894;font-size:.85rem'>Sauvegardé : lu dans un fichier de l'étudiant. Recalculé : réévalué par "
-       "l'interface avec les mêmes classifieurs et paramètres (S1 et S4 n'ont pas sauvegardé leurs métriques).</p>")
+       "<p style='color:#6F7894;font-size:.85rem'>Sauvegardé : lu dans un fichier de résultats de l'étudiant. Recalculé : "
+       "réévalué par l'interface avec les mêmes classifieurs et paramètres (l'étudiant n'a pas de fichier de résultats).</p>")
 
 with t_detail:
     rep = st.selectbox("Représentation", reps, format_func=lambda k: REPRESENTATIONS[k]["label"], key="rep_detail")
@@ -70,9 +70,10 @@ with t_detail:
         section("Jeu de validation", "22 livres d'entraînement, 12 de validation (fichier de l'étudiant).")
         v = results_table(val)[["Classifieur", "Accuracy", "Precision", "Recall", "F1"]]
         html_table(v, num={c: "{:.3f}".format for c in ("Accuracy", "Precision", "Recall", "F1")}, bars={"F1": (0, 1)})
-    if extra.get("cv") is not None:
+    cv_df = (extra.get("cv_by_rep") or {}).get(rep, extra.get("cv") if rep == "word2vec" else None)
+    if cv_df is not None:
         section("Validation croisée à 5 plis", "Fichier de l'étudiant.")
-        cv = extra["cv"].copy()
+        cv = cv_df.copy()
         html_table(cv, num={c: "{:.3f}".format for c in cv.columns if c not in ("model", "n_folds")})
 
 with t_compare:

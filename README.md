@@ -69,7 +69,7 @@ jamais par la couleur seule. Tous les tableaux sont en HTML thématique (RTL aut
 |---|---|---|---|
 | S1 | Word Count | Non sauvegardées par S1 : **réévaluées** à partir de `data/processed/books_preprocessed.jsonl` | recalculé |
 | S2 | TF-IDF | `results/tables/student_2_tfidf_*.csv` | sauvegardé |
-| S3 | Word2Vec | `results/tables/student_3_word2vec_*.csv` | sauvegardé |
+| S3 | Word2Vec Skip-gram et CBOW | `results/tables/student_3_word2vec_*.csv` et `student_3_word2vec_cbow_*.csv` | sauvegardé |
 | S4 | FastText, Hybride | Non sauvegardées par S4 : **réévaluées** à partir de `data/vectorized/*.npy/.npz` | recalculé |
 
 Le recalcul réutilise les mêmes classifieurs et paramètres que les scripts des étudiants (SVC linéaire, arbre,

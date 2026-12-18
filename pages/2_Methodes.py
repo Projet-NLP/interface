@@ -24,7 +24,7 @@ for tab, key in zip(tabs, ["wordcount", "tfidf", "word2vec", "hybrid"]):
     with tab:
         m = METHODS[key]
         s = m["student"]
-        reps = ["fasttext", "hybrid"] if key == "hybrid" else [key]
+        reps = ["fasttext", "hybrid"] if key == "hybrid" else (["word2vec", "word2vec_cbow"] if key == "word2vec" else [key])
         md(f'<div style="margin:1.2rem 0 .4rem">{chip(f"S{s} · " + STUDENTS[s]["name"], "plain", PALETTE[key])}'
            f'{chip(" / ".join(STUDENTS[s]["themes"]), "plain")}</div>')
         left, right = st.columns([1.15, 1], gap="large")
@@ -40,7 +40,7 @@ for tab, key in zip(tabs, ["wordcount", "tfidf", "word2vec", "hybrid"]):
             callout("Résultats indisponibles pour cette méthode : fichier introuvable.")
             continue
         first = sub.iloc[0]
-        dims = ", ".join(f"{int(sub[sub.representation == r]['n_features'].iloc[0]):,}".replace(",", " ") for r in reps)
+        dims = ", ".join(dict.fromkeys(f"{int(sub[sub.representation == r]['n_features'].iloc[0]):,}".replace(",", " ") for r in reps))
         ledger([(f"{int(first['n_train'])} / {int(first['n_test'])}", "livres train / test"), (dims, "dimensions du vecteur"),
                 (fmt(sub["f1"].max()), "meilleure F1"), (fmt(sub["f1"].mean()), "F1 moyenne sur 5 classifieurs")])
         md("<div>" + "".join(source_badge(x) for x in sub["source"].unique()) + "</div>")
@@ -58,6 +58,11 @@ for tab, key in zip(tabs, ["wordcount", "tfidf", "word2vec", "hybrid"]):
                            bars={"F1": (0, 1)})
             with y:
                 show_chart(charts.metrics_by_classifier(d), key=f"m_{key}_{r}")
+        arch = (extras.get(s) or {}).get("arch_compare") if key == "word2vec" else None
+        if arch is not None:
+            section("Skip-gram contre CBOW", "Même corpus, même découpage, mêmes classifieurs : seule l'architecture change. "
+                    "Fichier de l'étudiant.")
+            html_table(arch, num={c: "{:.3f}".format for c in arch.columns if c != "Classifieur"}, muted=())
         oov = (extras.get(s) or {}).get("oov")
         section("Mots hors vocabulaire (OOV)")
         if oov:

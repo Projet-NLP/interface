@@ -42,11 +42,12 @@ METHODS = {
     "word2vec": {
         "title": "Word2Vec",
         "student": 3,
-        "summary": "Chaque mot est représenté par un vecteur dense appris sur les livres du train (Skip-gram). "
-                   "Le vecteur d'un livre est la moyenne des vecteurs de ses mots connus.",
+        "summary": "Chaque mot est représenté par un vecteur dense appris sur les livres du train. S3 a entraîné deux "
+                   "architectures : Skip-gram (prédit le contexte à partir du mot) et CBOW (prédit le mot à partir de son "
+                   "contexte). Le vecteur d'un livre est la moyenne des vecteurs de ses mots connus.",
         "formula": r"x_d=\frac{1}{|d|}\sum_{t\in d,\ t\in V}\mathbf{w}_t",
         "params": {
-            "Modèle": "gensim Word2Vec, Skip-gram (sg=1)",
+            "Modèle": "gensim Word2Vec, Skip-gram (sg=1) et CBOW (sg=0)",
             "Dimension": "100",
             "Fenêtre / min_count / epochs": "5 / 1 / 30 (workers=1, seed=42)",
             "Entraînement": "Sur les livres du train uniquement",

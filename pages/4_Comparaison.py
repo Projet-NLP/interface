@@ -11,7 +11,7 @@ from utils.content import METHODS
 
 setup_page("Comparaison")
 render_sidebar()
-page_header("Analyse comparative", "Ce que les chiffres permettent de dire sur les quatre représentations, et ce qu'ils ne "
+page_header("Analyse comparative", "Ce que les chiffres permettent de dire sur les représentations testées, et ce qu'ils ne "
                                    "permettent pas de dire.")
 
 df, extras, warns = integration.get_results()
@@ -165,7 +165,7 @@ with t4:
            "<li>L'apport de FastText contre l'OOV n'est pas mesuré (voir l'onglet Problème OOV).</li>"
            "<li>Avec 16 livres de test, les intervalles de confiance se chevauchent largement.</li></ul></div>")
     md("<div style='height:1rem'></div>")
-    callout("<b>Pour conclure proprement</b> : réévaluer les quatre représentations sur un jeu de livres commun avec le même découpage, "
+    callout("<b>Pour conclure proprement</b> : réévaluer toutes les représentations sur un jeu de livres commun avec le même découpage, "
             "puis les comparer, par exemple avec une validation croisée répétée et un test de significativité.", "info")
     for w in warns:
         st.warning(w)
