@@ -108,9 +108,13 @@ with t_table:
     tbl["Origine"] = tbl["Origine"].map(source_badge)
     html_table(tbl, num={c: "{:.4f}".format for c in ("Accuracy", "Precision", "Recall", "F1")}, bars={"F1": (0, 1)},
                muted=("Étudiant", "Moyenne P/R/F1"), max_height=560, raw=("Origine",))
-    md('<div class="legend">' + source_badge("sauvegardé") +
-       "<span><b>Origine : sauvegardé</b>. Valeurs lues telles quelles dans un fichier produit par l'étudiant (S2 et S3).</span>"
-       + source_badge("recalculé") +
-       "<span><b>Origine : recalculé</b>. Valeurs réévaluées par l'interface avec les mêmes classifieurs et paramètres que les "
-       "scripts de l'étudiant, car il n'avait pas sauvegardé ses métriques (S1 et S4).</span></div>")
+    srcs = set(view["source"])
+    leg = ""
+    if "sauvegardé" in srcs:
+        leg += (source_badge("sauvegardé") + "<span><b>Origine : sauvegardé</b>. Valeurs lues telles quelles dans un fichier "
+                "de résultats produit par l'étudiant (dossier <b>results/</b> de son dépôt).</span>")
+    if "recalculé" in srcs:
+        leg += (source_badge("recalculé") + "<span><b>Origine : recalculé</b>. L'étudiant n'a pas de fichier de résultats : "
+                "l'interface a réévalué ses modèles avec les mêmes classifieurs et paramètres.</span>")
+    md('<div class="legend">' + leg + "</div>")
     st.download_button("Télécharger en CSV", csv_bytes, "resultats_test.csv", "text/csv")

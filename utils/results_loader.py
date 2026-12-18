@@ -5,7 +5,7 @@ student, representation, model, accuracy, precision, recall, f1, protocol, sourc
 positive_class, labels, confusion, n_train, n_test, n_features, extra...
 
 source = "sauvegardé"  : lu tel quel dans un fichier produit par l'étudiant.
-source = "recalculé"   : recalculé par l'interface avec les mêmes classifieurs/paramètres (S1, S4).
+source = "recalculé"   : recalculé par l'interface avec les mêmes classifieurs/paramètres (S1, S4), uniquement si l'étudiant n'a pas de results/student_N_results.csv.
 Rien n'est inventé : une valeur absente reste NaN / None et l'interface affiche « indisponible ».
 """
 from __future__ import annotations
@@ -123,8 +123,38 @@ def _cached(name: str, fn, repo: Path, force: bool = False):
     return d
 
 
+def _load_saved_csv(student: int, repo: Path):
+    """Lit results/student_N_results.csv (produit par le script save_results.py de l'étudiant).
+
+    Retourne la liste de lignes, ou None si le fichier est absent ou illisible (on recalcule alors)."""
+    f = repo / "results" / f"student_{student}_results.csv"
+    if not f.exists():
+        return None
+    try:
+        df = pd.read_csv(f)
+        rows = []
+        for _, r in df.iterrows():
+            labels = str(r["labels"]).split("|")
+            pos = r.get("positive_class")
+            pos = pos if isinstance(pos, str) and pos else None
+            cv = r.get("cv_accuracy_mean")
+            rows.append(_row(student=student, representation=r["representation"], model=r["classifier"],
+                             accuracy=r["accuracy"], precision=r["precision"], recall=r["recall"], f1=r["f1"],
+                             protocol="Test", source=SAVED,
+                             average="binaire" if r["average"] == "binary" else "pondérée",
+                             positive_class=pos, labels=labels, confusion=json.loads(r["confusion"]),
+                             n_train=r["n_train"], n_test=r["n_test"], n_features=r["n_features"],
+                             cv_score=None if pd.isna(cv) else float(cv)))
+        return rows or None
+    except Exception:
+        return None
+
+
 def load_student1(force: bool = False) -> tuple[list[dict], dict]:
     repo = REPOS[1]
+    saved = _load_saved_csv(1, repo)
+    if saved:
+        return saved, {}
     if not (repo / "data" / "processed" / "books_preprocessed.jsonl").exists():
         return [], {"missing": [str(repo / "data/processed/books_preprocessed.jsonl")]}
     d = _cached("recalc_student1_wordcount", recompute.recompute_student1, repo, force)
@@ -144,6 +174,9 @@ def load_student1(force: bool = False) -> tuple[list[dict], dict]:
 
 def load_student4(force: bool = False) -> tuple[list[dict], dict]:
     repo = REPOS[4]
+    saved = _load_saved_csv(4, repo)
+    if saved:
+        return saved, {"oov": None}
     if not (repo / "data" / "vectorized" / "y_train.npy").exists():
         return [], {"missing": [str(repo / "data/vectorized/y_train.npy")]}
     d = _cached("recalc_student4_fasttext_hybrid", recompute.recompute_student4, repo, force)
@@ -171,7 +204,7 @@ def load_all(force: bool = False) -> tuple[pd.DataFrame, dict, list[str]]:
         if not r:
             warnings.append(f"Étudiant {s} : aucun résultat trouvé"
                             + (f" (fichier attendu : {e['missing'][0]})" if e.get("missing") else ""))
-        if s in (2, 3, 4):  # OOV unifié : fichier prétraité local, sinon instantané, sinon valeur sauvegardée (S3)
+        if True:  # OOV unifié : fichier prétraité local, sinon instantané, sinon valeur sauvegardée (S3)
             try:
                 o = oov_mod.load_oov(s)
             except Exception as exc:

@@ -147,14 +147,18 @@ with t4:
     html_table(ct.drop(columns="_k"), num={"F1 moyenne": pct}, bars={"F1 moyenne": (0, 1)}, dot_col="Représentation",
                dot_colors={r["Représentation"]: PALETTE[r["_k"]] for r in rows}, muted=("Étudiant", "Thèmes"))
     mx = test.groupby("representation", observed=True)["accuracy"].max()
+    _sv = sorted({int(s_) for s_ in df[df["source"] == "sauvegardé"]["student"]})
+    _rc = sorted({int(s_) for s_ in df[df["source"] == "recalculé"]["student"]})
+    src_note = ("<li>Les résultats de " + ", ".join(f"S{x}" for x in _sv) + " sont lus dans leurs fichiers de résultats"
+                + ("; ceux de " + ", ".join(f"S{x}" for x in _rc) + " sont recalculés par l'interface avec les mêmes classifieurs." if _rc else ".")
+                + "</li>")
     a, b = st.columns(2, gap="large")
     with a:
         md('<div class="panel"><h4>Ce qui est établi</h4><ul>'
            "<li>Meilleure accuracy par représentation : " + ", ".join(f"{REPRESENTATIONS[k]['label']} {v * 100:.1f} %" for k, v in mx.items())
            + ". Le hasard donne 50 % (deux thèmes équilibrés).</li>"
            "<li>Les écarts entre classifieurs d'une même représentation tiennent souvent à une ou deux erreurs de classement.</li>"
-           "<li>Les résultats de S1 et S4 sont recalculés par l'interface avec les mêmes classifieurs ; ceux de S2 et S3 sont lus "
-           "dans leurs fichiers.</li></ul></div>")
+           + src_note + "</ul></div>")
     with b:
         md('<div class="panel"><h4>Ce qui n\'est pas établi</h4><ul>'
            "<li>Ces chiffres ne suffisent pas à classer les méthodes : chaque étudiant a évalué ses propres livres.</li>"
