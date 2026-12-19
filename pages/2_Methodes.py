@@ -24,7 +24,7 @@ for tab, key in zip(tabs, ["wordcount", "tfidf", "word2vec", "hybrid"]):
     with tab:
         m = METHODS[key]
         s = m["student"]
-        reps = ["fasttext", "hybrid"] if key == "hybrid" else (["word2vec", "word2vec_cbow"] if key == "word2vec" else [key])
+        reps = ["s4_tfidf", "fasttext", "hybrid"] if key == "hybrid" else (["word2vec", "word2vec_cbow"] if key == "word2vec" else [key])
         md(f'<div style="margin:1.2rem 0 .4rem">{chip(f"S{s} · " + STUDENTS[s]["name"], "plain", PALETTE[key])}'
            f'{chip(" / ".join(STUDENTS[s]["themes"]), "plain")}</div>')
         left, right = st.columns([1.15, 1], gap="large")

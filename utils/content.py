@@ -71,12 +71,14 @@ METHODS = {
             "Vecteur de livre": "Moyenne des vecteurs des tokens (les mots inconnus reçoivent un vecteur via leurs n-grammes)",
             "Hybride": "TF-IDF (1-2 grammes, max_features = 5000, min_df = 2) + FastText 200 → 5200 dimensions",
             "Entraînement": "Sur le train uniquement",
+            "Référence": "TF-IDF seul (5000 termes, mêmes paramètres) est évalué séparément",
         },
         "strengths": ["Un vecteur existe même pour un mot absent du train (via les n-grammes de caractères).",
                       "L'hybride garde l'information lexicale du TF-IDF en plus du sens porté par FastText."],
         "limits": ["Plus lourd à entraîner que le simple comptage.",
-                   "Le dépôt ne contient ni vocabulaire ni taux OOV : le bénéfice « anti-OOV » n'est pas mesuré ici.",
-                   "Aucune expérience sans sous-mots sur le même corpus : l'effet des n-grammes n'est pas isolé."],
+                   "Les deux blocs n'ont pas la même échelle (norme moyenne 1 pour TF-IDF, environ 5,4 pour FastText) : "
+                   "le bloc FastText pèse davantage, sans normalisation corrective.",
+                   "Le taux OOV est mesuré, mais pas l'effet des n-grammes sur les prédictions : le bénéfice « anti-OOV » reste une hypothèse."],
     },
 }
 
@@ -111,7 +113,8 @@ CV_USAGE = [
      "sur le train seul."),
     ("S3 · Word2Vec", "5 plis stratifiés",
      "Word2Vec est ré-entraîné à chaque pli pour éviter toute fuite d'information ; les scores sont dans cv_summary."),
-    ("S4 · FastText / Hybride", "5 plis × 5 répétitions, F1 pondérée",
-     "GridSearchCV avec RepeatedStratifiedKFold pour régler les modèles de la version hybride, puis test final."),
+    ("S4 · TF-IDF, FastText, Hybride", "5 plis × 5 répétitions (25 évaluations)",
+     "Chaque représentation est évaluée avec les paramètres par défaut, puis avec des paramètres réglés (GridSearchCV en F1 pondérée "
+     "à l'intérieur de chaque pli : validation croisée imbriquée). Le test final se fait sur les 16 livres."),
 ]
 

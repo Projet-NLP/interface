@@ -108,10 +108,11 @@ def recompute_student4(repo: Path) -> dict:
     labels_int = sorted(inv)
     labels = [inv[i] for i in labels_int]
 
-    reps = {
-        "fasttext": (np.load(d / "X_train_fasttext.npy"), np.load(d / "X_test_fasttext.npy")),
-        "hybrid": (load_npz(d / "X_train_hybrid.npz"), load_npz(d / "X_test_hybrid.npz")),
-    }
+    reps = {}
+    if (d / "X_train_tfidf.npz").exists() and (d / "X_test_tfidf.npz").exists():
+        reps["tfidf"] = (load_npz(d / "X_train_tfidf.npz"), load_npz(d / "X_test_tfidf.npz"))
+    reps["fasttext"] = (np.load(d / "X_train_fasttext.npy"), np.load(d / "X_test_fasttext.npy"))
+    reps["hybrid"] = (load_npz(d / "X_train_hybrid.npz"), load_npz(d / "X_test_hybrid.npz"))
     out = {"labels": labels, "average": "weighted", "n_train": int(len(ytr)), "n_test": int(len(yte)),
            "representations": {}}
     for key, (Xtr, Xte) in reps.items():

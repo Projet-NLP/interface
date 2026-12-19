@@ -119,21 +119,31 @@ with t3:
     section("Ce que montrent les résultats de S4, et ce qu'ils ne montrent pas")
     s4 = test[test["student"] == 4]
     if not s4.empty:
-        show_chart(charts.grouped_bars(s4, "accuracy", "representation", "S4 : FastText seul et hybride"), key="s4")
-    if not s4.empty:
-        n_ft = int((s4[s4["representation"] == "fasttext"]["accuracy"] >= 0.9999).sum())
-        n_hy = int((s4[s4["representation"] == "hybrid"]["accuracy"] >= 0.9999).sum())
+        show_chart(charts.grouped_bars(s4, "accuracy", "representation", "S4 : TF-IDF seul, FastText seul et hybride"), key="s4")
+        perfect = {k: int((s4[s4["representation"] == k]["accuracy"] >= 0.9999).sum()) for k in s4["representation"].unique()}
+        names = {"s4_tfidf": "TF-IDF seul", "fasttext": "FastText seul", "hybrid": "l'hybride"}
+        parts = [f"{names.get(k, k)} {n} sur 5" for k, n in perfect.items()]
         weak = s4[s4["accuracy"] < 0.9999]
-        weak_txt = ", ".join(f"{r['model']} avec {REPRESENTATIONS[r['representation']]['label'].split(' (')[0]} ({r['accuracy'] * 100:.1f} %)"
+        weak_txt = ", ".join(f"{r['model']} avec {names.get(r['representation'], r['representation'])} ({r['accuracy'] * 100:.1f} %)"
                              for _, r in weak.iterrows()) or "aucun"
-        callout(f"<b>Ce que les résultats montrent.</b> Sur 16 livres de test, FastText seul obtient 100 % d'accuracy avec {n_ft} classifieur(s) "
-                f"sur 5 et l'hybride avec {n_hy} sur 5 (moins de 100 % : {weak_txt}).", "info")
-    callout("<b>Ce qu'ils ne montrent pas.</b> Le dépôt de S4 (fastText.MD) affirme que FastText résout le problème OOV grâce aux "
-            "n-grammes de caractères : c'est un argument de conception. Aucun résultat ne le mesure : S4 n'a évalué que FastText et "
-            "l'hybride (TF-IDF + FastText), jamais une représentation sans sous-mots sur ses livres, et il ne sauvegarde pas de taux OOV. "
-            "Un score de 100 % sur 16 livres ne permet donc pas d'attribuer le résultat aux sous-mots. "
-            "Pour le vérifier : évaluer Word2Vec ou TF-IDF seul sur les mêmes livres et le même découpage, et mesurer le taux OOV "
-            "(onglet ci-dessus).")
+        txt = (f"<b>Ce que les résultats montrent.</b> Sur 16 livres de test, nombre de classifieurs à 100 % d'accuracy : "
+               + ", ".join(parts) + f" (moins de 100 % : {weak_txt}).")
+        cvs = (extras.get(4) or {}).get("cv_by_rep") or {}
+        if cvs:
+            means = {k: float(v["accuracy_mean"].mean()) * 100 for k, v in cvs.items()}
+            txt += (" En validation croisée (accuracy moyenne sur les cinq classifieurs) : "
+                    + ", ".join(f"{names.get(k, k)} {v:.1f} %" for k, v in means.items()) + ".")
+        callout(txt, "info")
+    o4 = (extras.get(4) or {}).get("oov")
+    oov_txt = (f"{o4['oov_token_rate'] * 100:.1f} % des tokens du test sont hors vocabulaire" if o4 and o4.get("oov_token_rate") is not None
+               else "une part des tokens du test est hors vocabulaire")
+    callout("<b>Ce qu'ils ne montrent pas.</b> Aucun avantage de l'hybride sur TF-IDF seul n'est mesuré ici. Le dépôt de S4 présente "
+            "FastText comme une réponse au problème OOV grâce aux n-grammes de caractères : c'est un argument de conception, pas un "
+            f"résultat. TF-IDF seul, qui ignore les mots inconnus, obtient déjà 100 % au test alors que {oov_txt} : l'OOV ne l'a pas "
+            "pénalisé sur ce corpus, et rien ne montre que les sous-mots aient amélioré une prédiction. Avec 16 livres (une erreur = "
+            "6,25 points) et des écarts-types de 7 à 14 points en validation croisée, les petits écarts ne sont pas interprétables. "
+            "Pour vérifier l'apport des sous-mots : comparer les représentations sur les livres au taux OOV le plus élevé, "
+            "ou sur un corpus plus grand aux thèmes plus proches.")
 
 # ------------------------------------------------------------------ conclusions
 with t4:

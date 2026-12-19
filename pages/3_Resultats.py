@@ -72,7 +72,7 @@ with t_detail:
         html_table(v, num={c: "{:.3f}".format for c in ("Accuracy", "Precision", "Recall", "F1")}, bars={"F1": (0, 1)})
     cv_df = (extra.get("cv_by_rep") or {}).get(rep, extra.get("cv") if rep == "word2vec" else None)
     if cv_df is not None:
-        section("Validation croisée à 5 plis", "Fichier de l'étudiant.")
+        section("Validation croisée", extra.get("cv_desc", "5 plis. Fichier de l'étudiant."))
         cv = cv_df.copy()
         html_table(cv, num={c: "{:.3f}".format for c in cv.columns if c not in ("model", "n_folds")})
 

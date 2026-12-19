@@ -83,6 +83,7 @@ REPRESENTATIONS = {
     "tfidf": {"label": "TF-IDF", "student": 2},
     "word2vec": {"label": "Word2Vec Skip-gram", "student": 3},
     "word2vec_cbow": {"label": "Word2Vec CBOW", "student": 3},
+    "s4_tfidf": {"label": "TF-IDF seul (S4)", "student": 4},
     "fasttext": {"label": "FastText (variante S4)", "student": 4},
     "hybrid": {"label": "Hybride TF-IDF + FastText (S4)", "student": 4},
 }
@@ -94,6 +95,7 @@ PALETTE = {
     "tfidf": "#E2B04A",
     "word2vec": "#43B9A4",
     "word2vec_cbow": "#8BD17C",
+    "s4_tfidf": "#E58A4F",
     "fasttext": "#B58CF0",
     "hybrid": "#E0708A",
 }

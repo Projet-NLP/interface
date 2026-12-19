@@ -138,18 +138,19 @@ def _cache_path(name: str) -> Path:
     return CACHE_DIR / f"{name}.json"
 
 
-def _cached(name: str, fn, repo: Path, force: bool = False):
+def _cached(name: str, fn, repo: Path, force: bool = False, version: int = 1):
     """Cache JSON dans interface/cache/. Invalidé si le dépôt change de chemin."""
     p = _cache_path(name)
     if p.exists() and not force:
         try:
             d = json.load(open(p, encoding="utf-8"))
-            if d.get("_repo") == str(repo):
+            if d.get("_repo") == str(repo) and d.get("_v", 1) == version:
                 return d
         except Exception:
             pass
     d = fn(repo)
     d["_repo"] = str(repo)
+    d["_v"] = version
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
     json.dump(d, open(p, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     return d
@@ -204,23 +205,105 @@ def load_student1(force: bool = False) -> tuple[list[dict], dict]:
     return rows, extra
 
 
+S4_REP = {"tfidf": "s4_tfidf", "fasttext": "fasttext", "hybrid": "hybrid"}
+
+
+def _s4_oov(repo: Path):
+    """Taux OOV mesuré par S4 lui-même (data/vectorized/vectorization_stats.json)."""
+    f = repo / "data" / "vectorized" / "vectorization_stats.json"
+    if not f.exists():
+        return None
+    try:
+        c = json.load(open(f, encoding="utf-8"))
+        return {"vocabulary_size": int(c["train_vocab_size"]), "oov_token_rate": float(c["oov_rate_occurrences"]),
+                "oov_doc_mean": float(c["oov_rate_mean_per_book"]), "oov_tokens": int(c["oov_occurrences"]),
+                "test_tokens": int(c["test_tokens"]), "oov_distinct_rate": float(c["oov_rate_distinct"]),
+                "source": "fichier de l'étudiant (vectorization_stats.json)"}
+    except Exception:
+        return None
+
+
+def _load_student4_own(repo: Path):
+    """Lit les fichiers que les scripts de S4 écrivent dans results/ (model.py et cross_validation_model.py)."""
+    res = repo / "results"
+    f = res / "test_default.csv"
+    if not f.exists():
+        return None
+    try:
+        df = pd.read_csv(f)
+        pred_f = res / "test_predictions.csv"
+        preds = pd.read_csv(pred_f, encoding="utf-8-sig") if pred_f.exists() else None
+        if preds is not None and "setting" in preds:
+            preds = preds[preds["setting"] == "default"]
+        labels = sorted(preds["true_label"].unique()) if preds is not None else ["economie", "science_fiction"]
+        cvd = pd.read_csv(res / "cv_default.csv") if (res / "cv_default.csv").exists() else None
+        cvn = pd.read_csv(res / "cv_tuned_nested.csv") if (res / "cv_tuned_nested.csv").exists() else None
+        stats_f = repo / "data" / "vectorized" / "vectorization_stats.json"
+        n_train = json.load(open(stats_f, encoding="utf-8"))["n_train"] if stats_f.exists() else None
+        shapes = {}
+        try:
+            from scipy.sparse import load_npz
+            v = repo / "data" / "vectorized"
+            shapes = {"tfidf": load_npz(v / "X_train_tfidf.npz").shape[1], "hybrid": load_npz(v / "X_train_hybrid.npz").shape[1],
+                      "fasttext": int(np.load(v / "X_train_fasttext.npy").shape[1])}
+        except Exception:
+            pass
+        rows, cv_by_rep = [], {}
+        for _, r in df.iterrows():
+            rk = S4_REP.get(r["representation"], r["representation"])
+            conf = None
+            if preds is not None:
+                p = preds[(preds["representation"] == r["representation"]) & (preds["classifier"] == r["classifier"])]
+                if not p.empty:
+                    conf = _confusion_from_predictions(p["true_label"], p["pred_label"], labels)
+            cv_acc = None
+            if cvd is not None:
+                m = cvd[(cvd["representation"] == r["representation"]) & (cvd["classifier"] == r["classifier"])]
+                if not m.empty:
+                    cv_acc = float(m["cv_accuracy_mean"].iloc[0])
+            rows.append(_row(student=4, representation=rk, model=r["classifier"], accuracy=r["accuracy"],
+                             precision=r["precision"], recall=r["recall"], f1=r["f1"], protocol="Test", source=SAVED,
+                             average="pondérée", positive_class=None, labels=labels, confusion=conf,
+                             n_train=n_train, n_test=r["n_test"], n_features=shapes.get(r["representation"]), cv_score=cv_acc))
+        if cvd is not None:
+            for rk_raw, g in cvd.groupby("representation"):
+                t = pd.DataFrame({"model": g["classifier"].values,
+                                  "accuracy_mean": g["cv_accuracy_mean"].values, "accuracy_std": g["cv_accuracy_std"].values,
+                                  "f1_mean": g["cv_f1_mean"].values, "f1_std": g["cv_f1_std"].values})
+                if cvn is not None:
+                    n = cvn[cvn["representation"] == rk_raw].set_index("classifier")
+                    t["réglé (imbriqué) acc."] = [float(n["cv_accuracy_mean"].get(m, float("nan"))) for m in t["model"]]
+                cv_by_rep[S4_REP.get(rk_raw, rk_raw)] = t
+        return rows, {"cv_by_rep": cv_by_rep, "cv_desc": "5 plis répétés 5 fois (25 évaluations), paramètres par défaut"
+                      + (" ; dernière colonne : version réglée, validation croisée imbriquée." if cvn is not None else ".")}
+    except Exception:
+        return None
+
+
 def load_student4(force: bool = False) -> tuple[list[dict], dict]:
     repo = REPOS[4]
+    oov = _s4_oov(repo)
+    own = _load_student4_own(repo)
+    if own:
+        rows, extra = own
+        extra["oov"] = oov
+        return rows, extra
     saved = _load_saved_csv(4, repo)
     if saved:
-        return saved, {"oov": None}
+        return saved, {"oov": oov}
     if not (repo / "data" / "vectorized" / "y_train.npy").exists():
         return [], {"missing": [str(repo / "data/vectorized/y_train.npy")]}
-    d = _cached("recalc_student4_fasttext_hybrid", recompute.recompute_student4, repo, force)
+    d = _cached("recalc_student4_fasttext_hybrid", recompute.recompute_student4, repo, force, version=2)
     rows = []
     for key, rep in d["representations"].items():
+        key = S4_REP.get(key, key)
         for name, m in rep["models"].items():
             rows.append(_row(student=4, representation=key, model=name, accuracy=m["accuracy"],
                              precision=m["precision"], recall=m["recall"], f1=m["f1"], protocol="Test",
                              source=RECOMPUTED, average="pondérée", positive_class=None, labels=d["labels"],
                              confusion=m["confusion"], n_train=d["n_train"], n_test=d["n_test"],
                              n_features=rep["n_features"]))
-    return rows, {"oov": None}
+    return rows, {"oov": oov}
 
 
 # ------------------------------------------------------------------ Agrégat -------------------
